@@ -154,11 +154,19 @@ async function anonymize(text: string, analyzerResults: AnalyzerResult[]): Promi
   return data.text;
 }
 
+function placeholderFor(entityType?: string): string {
+  if (entityType && Object.hasOwn(anonymizerOperators, entityType)) {
+    return anonymizerOperators[entityType as keyof typeof anonymizerOperators].new_value;
+  }
+  return anonymizerOperators.DEFAULT.new_value;
+}
+
 async function scrubString(original: string, endpoint: string, field: string): Promise<string> {
   const analyzerResults = await analyze(original);
   const findings = analyzerResults.map((result) => ({
     entity_type: result.entity_type,
     score: result.score,
+    placeholder: placeholderFor(result.entity_type),
   }));
 
   if (findings.length === 0) {
@@ -168,12 +176,11 @@ async function scrubString(original: string, endpoint: string, field: string): P
 
   const redacted = await anonymize(original, analyzerResults);
   warn(
-    "PII REDACTED before Firecrawl. endpoint=%s field=%s findings=%s | original=%o | scrubbed=%o",
+    "PII REDACTED before Firecrawl. endpoint=%s field=%s count=%d findings=%s",
     endpoint,
     field,
+    findings.length,
     asJson(findings),
-    original,
-    redacted,
   );
   return redacted;
 }

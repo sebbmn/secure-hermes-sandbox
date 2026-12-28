@@ -84,7 +84,7 @@ Default entities: credit cards, API keys, emails, phone numbers, IP addresses, S
 
 Hermes is also locked down at the config layer: `web.backend: firecrawl` pins the search backend and `agent.disabled_toolsets: [browser]` removes the in-VM browser tools, so the agent cannot bypass the proxy via an alternative web provider or direct Chromium call.
 
-Every redaction is logged with the original and scrubbed values so you can audit what would have left the VM:
+Every redaction is logged with safe metadata only (endpoint, field, redaction count, entity types, and placeholders — never the raw input) so you can audit detections without writing PII to logs:
 
 ```sh
 docker compose logs -f sanitizer-proxy
@@ -122,6 +122,13 @@ sbx policy deny  network secure-hermes telemetry.example.com
 ```
 
 Only HTTP/HTTPS go through the policy proxy. Raw TCP (e.g. SSH) can be allowed by IP:port (`sbx policy allow network -g 1.2.3.4:22`); UDP and ICMP are blocked at the kernel and cannot be unblocked.
+
+## Known Limitations
+
+- **Shell access to allowlisted domains:** The PII sanitizer proxy only covers Hermes' Firecrawl web tool (`FIRECRAWL_API_URL`). Commands run in the VM shell can still reach allowlisted domains directly (e.g. `github.com`, `api.github.com`, `pypi.org`, plus anything permitted by the active `sbx` baseline) without passing through Presidio.
+- **Language & locale coverage in Presidio:** The analyzer is configured for English (`language: "en"`) with `US_SSN` as the only national ID entity, so non-English names (e.g. German/French) and local identifiers (e.g. Swiss AHV numbers) can slip through.
+- **Partial route/field scrubbing:** Only POST requests to Firecrawl `/v1` and `/v2` `search` (`query`), `scrape` (`url`, `prompt`), `extract` (`urls`, `prompt`), and `crawl` (`url`, `prompt`) are scrubbed; other routes, HTTP methods, query parameters, and body fields are forwarded as-is.
+- **Host exposure & local defaults:** Firecrawl port `3002` (as well as Presidio ports `5001`/`5002`) is published on the host with `USE_DB_AUTHENTICATION=false` (reachable locally, though blocked from the VM by `sandbox/spec.yaml`), and `docker-compose.yml` uses default Postgres credentials (`postgres`/`postgres`). This stack is intended for single-user local development, not multi-tenant deployment.
 
 ## Endpoints
 
